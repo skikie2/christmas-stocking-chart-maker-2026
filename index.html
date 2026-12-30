@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#8b1e25">
+<meta name="description" content="Create and save custom Christmas stocking knitting charts.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Christmas Stocking Chart Maker</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#242424;background:#f7f4ef}
+*{box-sizing:border-box}body{margin:0;padding:12px;max-width:900px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 9px}
+.panel{background:white;border:1px solid #ddd6cc;border-radius:14px;padding:12px;margin:10px 0}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{font-size:13px;display:flex;flex-direction:column;gap:4px}
+input[type=number]{width:75px;padding:8px;border:1px solid #bbb;border-radius:8px;font:inherit}
+button{border:1px solid #cfc7bc;background:#f7f4ef;border-radius:9px;padding:9px 11px;font:inherit;font-size:13px}
+button.primary{background:#8b1e25;color:white;border-color:#8b1e25}
+button.active{outline:2px solid #8b1e25}
+#palette{display:flex;flex-wrap:wrap;gap:9px}
+.swatch{width:35px;height:35px;padding:0;border:2px solid #aaa;border-radius:8px}
+.swatch.active{outline:3px solid #8b1e25;outline-offset:2px}
+#chartScroll{overflow:auto;max-height:58vh;background:#eee;border-radius:9px;padding:8px;touch-action:pan-x pan-y}
+#chart{display:block;touch-action:none;image-rendering:pixelated}
+.chartrow{display:flex;align-items:flex-start;gap:4px;width:max-content}
+#rowlabels{font-size:10px;color:#555;display:flex;flex-direction:column;flex-shrink:0}
+#rowlabels span{height:16px;line-height:16px;width:22px;text-align:right}
+.small{font-size:11px;color:#666}
+#status{min-height:18px}
+#savedList{display:flex;flex-wrap:wrap;gap:6px}
+@media(min-width:650px){body{padding:20px}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<header><div><h1>🎄 Christmas Stocking Chart Maker</h1><div class="small">One square = one knitted stitch</div></div><button id="install" hidden>＋ Install app</button></header>
+<section class="panel">
+<h2>Chart size</h2><div class="controls">
+<label>Stitches wide<input id="cols" type="number" min="4" max="150" value="72"></label>
+<label>Rows high<input id="rows" type="number" min="4" max="200" value="30"></label>
+<button class="primary" id="resize">Apply size</button>
+<button id="new">New chart</button>
+</div><div class="small" id="dimensions">72 stitches × 30 rows</div>
+</section>
+<section class="panel"><h2>Yarn colors</h2><div id="palette"></div><div class="controls" style="margin-top:10px"><label>Custom color<input id="custom" type="color" value="#8b1e25"></label><button id="addColor">Add color</button><span class="small" id="selected">Selected: Red</span></div></section>
+<section class="panel"><h2>Drawing tools</h2><div class="controls" id="tools">
+<button class="active" data-tool="paint">✏️ Paint</button><button data-tool="erase">Eraser</button><button data-tool="fill">Fill chart</button><button data-tool="line">Line</button><button data-tool="mirror">↔ Mirror</button>
+</div><div class="controls" style="margin-top:9px"><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="clear">Clear</button><button id="flip">Flip vertically</button></div><p class="small" id="status">Touch or drag across squares to color stitches.</p></section>
+<section class="panel"><div class="controls" style="justify-content:space-between"><h2>Your stitch chart</h2><div class="controls"><button id="zoomOut">−</button><span class="small" id="zoom">16 px</span><button id="zoomIn">＋</button></div></div><p class="small">Row 1 is at the bottom. In the round, read each row from right to left.</p>
+<div id="chartScroll"><div class="chartrow"><div id="rowlabels"></div><canvas id="chart"></canvas></div></div>
+<p class="small" id="position">Tap a square to see its row and stitch.</p></section>
+<section class="panel"><h2>Save and export</h2><div class="controls">
+<button class="primary" id="save">Save this design</button><button id="downloadPng">Download PNG</button><button id="downloadTxt">Download stitch chart</button><button id="print">Print</button>
+</div><p class="small">Saved designs stay on this phone in this browser. Export a PNG or text chart for a backup.</p><h2 style="margin-top:14px">My saved designs</h2><div id="savedList" class="small">No saved designs yet.</div></section>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const colors=[['Cream','#f4eddb'],['Red','#a91f2b'],['Forest green','#20563c'],['White','#ffffff'],['Gold','#d4a32d'],['Charcoal','#454545'],['Blue','#315d94'],['Brown','#79513a']];
+let selected=1,tool='paint',cols=72,rows=30,cell=16,grid=Array.from({length:30},()=>Array(72).fill(0)),undo=[],redo=[],start=null,drawing=false;
+const canvas=$('chart'),ctx=canvas.getContext('2d');
+function snap(){undo.push(JSON.stringify({grid,cols,rows}));if(undo.length>35)undo.shift();redo=[]}
+function loadState(s){let a=JSON.parse(s);grid=a.grid;cols=a.cols;rows=a.rows;$('cols').value=cols;$('rows').value=rows;draw()}
+function palette(){ $('palette').innerHTML='';colors.forEach((c,i)=>{let b=document.createElement('button');b.className='swatch'+(i===selected?' active':'');b.style.background=c[1];b.title=c[0];b.setAttribute('aria-label',c[0]);b.onclick=()=>{selected=i;palette()};$('palette').append(b)});$('selected').textContent='Selected: '+colors[selected][0]}
+function draw(){canvas.width=cols*cell;canvas.height=rows*cell;canvas.style.width=canvas.width+'px';canvas.style.height=canvas.height+'px';ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){ctx.fillStyle=colors[grid[y][x]][1];ctx.fillRect(x*cell,y*cell,cell,cell);ctx.strokeStyle='#888';ctx.lineWidth=.6;ctx.strokeRect(x*cell+.3,y*cell+.3,cell,cell)}
+$('rowlabels').innerHTML='';for(let y=rows;y>=1;y--){let s=document.createElement('span');s.textContent=y;$('rowlabels').append(s)}$('dimensions').textContent=cols+' stitches × '+rows+' rows';$('zoom').textContent=cell+' px'}
+function point(e){let r=canvas.getBoundingClientRect();return{x:Math.floor((e.clientX-r.left)*canvas.width/r.width/cell),y:Math.floor((e.clientY-r.top)*canvas.height/r.height/cell)}}
+function put(x,y,c){if(x<0||x>=cols||y<0||y>=rows)return;grid[y][x]=c;if(tool==='mirror')grid[y][cols-1-x]=c}
+function apply(e){let p=point(e);if(p.x<0||p.x>=cols||p.y<0||p.y>=rows)return;$('position').textContent='Row '+(rows-p.y)+' · Stitch '+(p.x+1);if(tool==='fill'){grid=Array.from({length:rows},()=>Array(cols).fill(selected));draw();return}put(p.x,p.y,tool==='erase'?0:selected);draw()}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);drawing=true;if(tool==='line'){start=point(e);return}snap();apply(e)});
+canvas.addEventListener('pointermove',e=>{if(drawing&&tool!=='line'&&tool!=='fill')apply(e)});
+canvas.addEventListener('pointerup',e=>{if(!drawing)return;if(tool==='line'&&start){snap();let a=start,b=point(e),dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y),sx=a.x<b.x?1:-1,sy=a.y<b.y?1:-1,err=dx-dy,x=a.x,y=a.y;while(true){put(x,y,selected);if(x===b.x&&y===b.y)break;let e2=2*err;if(e2>-dy){err-=dy;x+=sx}if(e2<dx){err+=dx;y+=sy}}draw()}drawing=false;start=null});
+$('tools').querySelectorAll('button').forEach(b=>b.onclick=()=>{tool=b.dataset.tool;$('tools').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));$('status').textContent=({paint:'Touch or drag to paint stitches.',erase:'Touch or drag to erase stitches.',fill:'Tap a square to fill the whole chart.',line:'Drag from one point to another to draw a line.',mirror:'Paint one side; the matching stitch appears on the other side.'})[tool]});
+$('resize').onclick=()=>{let nc=Math.max(4,Math.min(150,+$('cols').value||72)),nr=Math.max(4,Math.min(200,+$('rows').value||30));snap();grid=Array.from({length:nr},(_,y)=>Array.from({length:nc},(_,x)=>grid[y]?.[x]??0));cols=nc;rows=nr;draw()};
+$('new').onclick=()=>{if(!confirm('Start a new blank chart?'))return;snap();cols=72;rows=30;grid=Array.from({length:rows},()=>Array(cols).fill(0));$('cols').value=cols;$('rows').value=rows;draw()};
+$('addColor').onclick=()=>{let h=$('custom').value,i=colors.findIndex(c=>c[1]===h);if(i<0){colors.push(['Custom '+(colors.length+1),h]);selected=colors.length-1}else selected=i;palette()};
+$('undo').onclick=()=>{if(undo.length){redo.push(JSON.stringify({grid,cols,rows}));loadState(undo.pop())}};
+$('redo').onclick=()=>{if(redo.length){undo.push(JSON.stringify({grid,cols,rows}));loadState(redo.pop())}};
+$('clear').onclick=()=>{snap();grid=Array.from({length:rows},()=>Array(cols).fill(0));draw()};
+$('flip').onclick=()=>{snap();grid.reverse();draw()};
+$('zoomIn').onclick=()=>{cell=Math.min(32,cell+2);draw()};$('zoomOut').onclick=()=>{cell=Math.max(8,cell-2);draw()};
+function chartText(){return ['Christmas Stocking Knitting Chart',cols+' stitches × '+rows+' rows','Color key: '+colors.map((c,i)=>i+' = '+c[0]).join('; '),'Rows listed from top to bottom. Knit in the round right to left.',...grid.slice().reverse().map((r,i)=>String(i+1).padStart(3,'0')+' | '+r.join(' '))].join('\n')}
+function exportCanvas(){let p=34,out=document.createElement('canvas');out.width=cols*cell+p*2;out.height=rows*cell+p*2;let c=out.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,out.width,out.height);for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){c.fillStyle=colors[grid[y][x]][1];c.fillRect(p+x*cell,p+y*cell,cell,cell);c.strokeStyle='#777';c.strokeRect(p+x*cell,p+y*cell,cell,cell)}c.fillStyle='#222';c.font='11px sans-serif';c.textAlign='center';for(let x=0;x<cols;x++)if(x%5===0)c.fillText(x+1,p+x*cell+cell/2,22);c.textAlign='right';for(let y=0;y<rows;y++)if(y%5===0)c.fillText(rows-y,p-5,p+y*cell+cell*.7);return out}
+function download(blob,name){let a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+$('downloadPng').onclick=()=>exportCanvas().toBlob(b=>download(b,'christmas-stocking-chart.png'));
+$('downloadTxt').onclick=()=>download(new Blob([chartText()],{type:'text/plain'}),'christmas-stocking-chart.txt');
+$('print').onclick=()=>{let w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print.');return}w.document.write('<title>Stocking chart</title><h2>Christmas Stocking Knitting Chart</h2><p>'+cols+' stitches × '+rows+' rows</p><img style="max-width:100%" src="'+exportCanvas().toDataURL()+'"><pre>'+chartText().replace(/</g,'&lt;')+'</pre>');w.document.close();w.onload=()=>w.print()};
+function saved(){let list=[];try{list=JSON.parse(localStorage.getItem('stockingCharts')||'[]')}catch(e){}$('savedList').innerHTML='';if(!list.length){$('savedList').textContent='No saved designs yet.';return}list.forEach((item,i)=>{let wrap=document.createElement('span'),b=document.createElement('button'),del=document.createElement('button');b.textContent=item.name;b.onclick=()=>{snap();loadState(item.data)};del.textContent='Delete';del.onclick=()=>{if(confirm('Delete '+item.name+'?')){list.splice(i,1);localStorage.setItem('stockingCharts',JSON.stringify(list));saved()}};wrap.append(b,del);$('savedList').append(wrap)})}
+$('save').onclick=()=>{let name=prompt('Name this stocking chart:','My Christmas stocking');if(!name)return;let list=JSON.parse(localStorage.getItem('stockingCharts')||'[]');list.push({name,data:JSON.stringify({grid,cols,rows})});localStorage.setItem('stockingCharts',JSON.stringify(list));saved();alert('Design saved on this phone.')};
+palette();draw();saved();
+let deferredPrompt;$('install').hidden=true;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('install').hidden=false});$('install').onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('install').hidden=true}else alert('Use your browser menu and choose Add to Home screen.')};
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body></html>

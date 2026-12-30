@@ -1,0 +1,9 @@
+{
+  "name": "Christmas Stocking Chart Maker",
+  "short_name": "Stocking Charts",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#8b1e25",
+  "description": "Create and save custom Christmas stocking knitting charts."
+}
